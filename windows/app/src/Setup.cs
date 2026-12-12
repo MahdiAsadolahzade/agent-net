@@ -3,12 +3,12 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.IO.Compression;
 using System.Threading;
 using System.Windows.Forms;
 
+// AssemblyVersion and AppVersion come from the generated Version.g.cs (written by windows/build.ps1 from the VERSION file).
 [assembly: System.Reflection.AssemblyTitle("AgentNet Setup")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 
 namespace AgentNet.Setup
 {
@@ -266,13 +266,13 @@ namespace AgentNet.Setup
                 MessageBox.Show(this, "Choose a full install folder.", "AgentNet Setup");
                 return;
             }
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string script = Path.Combine(baseDir, "install.ps1");
-            if (!File.Exists(script) || !File.Exists(Path.Combine(baseDir, "build", "AgentNet.exe")))
+            string appDir = ResolveAppDir();
+            if (appDir == null)
             {
-                MessageBox.Show(this, "Setup files are missing next to Setup.exe (install.ps1 or build\\AgentNet.exe).", "AgentNet Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, "The setup files are missing: the embedded payload could not be read.", "AgentNet Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
+            string script = Path.Combine(appDir, "install.ps1");
             _running = true;
             _bar.Value = 0;
             Show(PageInstall);
@@ -305,6 +305,43 @@ namespace AgentNet.Setup
             worker.Start();
         }
 
+        // Dev layout: install.ps1 and build\AgentNet.exe next to Setup.exe. Release layout: the payload embedded in this exe.
+        // The payload is extracted to a temp folder with the same layout install.ps1 expects (app\ and guard\ side by side).
+        private string _tempRoot;
+
+        private string ResolveAppDir()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            if (File.Exists(Path.Combine(baseDir, "install.ps1")) && File.Exists(Path.Combine(baseDir, "build", "AgentNet.exe")))
+                return baseDir;
+            using (var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("AgentNet.Payload.zip"))
+            {
+                if (s == null) return null;
+                string root = Path.Combine(Path.GetTempPath(), "AgentNet-Setup-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(root);
+                _tempRoot = root;
+                using (var zip = new ZipArchive(s, ZipArchiveMode.Read))
+                {
+                    foreach (ZipArchiveEntry entry in zip.Entries)
+                    {
+                        string target = Path.Combine(root, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        entry.ExtractToFile(target, true);
+                    }
+                }
+                // install.ps1 copies Setup.exe into the install folder; give it this exe.
+                File.Copy(Application.ExecutablePath, Path.Combine(root, "app", "Setup.exe"), true);
+                return Path.Combine(root, "app");
+            }
+        }
+
+        private void RemoveTempRoot()
+        {
+            if (_tempRoot == null) return;
+            try { Directory.Delete(_tempRoot, true); } catch (Exception) { }
+            _tempRoot = null;
+        }
+
         private void OnLine(string line)
         {
             if (line.StartsWith("STEP|"))
@@ -327,6 +364,7 @@ namespace AgentNet.Setup
         private void Finished(int code, string err)
         {
             _running = false;
+            RemoveTempRoot();
             if (code == 0)
             {
                 SetSteps(InstallNames.Length);
@@ -359,7 +397,7 @@ namespace AgentNet.Setup
                 g.DrawString("AgentNet", f, br, 22, 88);
             using (var f = new Font("Segoe UI", 9f))
             using (var br = new SolidBrush(Muted))
-                g.DrawString("Setup 1.1.0", f, br, 24, 112);
+                g.DrawString("Setup " + AppVersion.Current, f, br, 24, 112);
             for (int i = 0; i < StepNames.Length; i++)
             {
                 int y = 160 + i * 36;

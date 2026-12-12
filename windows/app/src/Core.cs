@@ -9,10 +9,9 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
+// AssemblyVersion and AppVersion come from the generated Version.g.cs (windows/build.ps1 writes it from the VERSION file).
 [assembly: System.Reflection.AssemblyTitle("AgentNet")]
 [assembly: System.Reflection.AssemblyProduct("AgentNet")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 
 namespace AgentNet
 {
@@ -33,7 +32,13 @@ namespace AgentNet
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 bool openDashboard = Array.IndexOf(args, "--dashboard") >= 0;
-                if (Array.IndexOf(args, "--guard") >= 0) { var gf = new GuardForm(Settings.Load(), "DE", ns => { }); gf.Show(); Application.Run(gf); return; }
+                if (Array.IndexOf(args, "--guard") >= 0)
+                {
+                    string lastCountry = "";
+                    try { lastCountry = File.ReadAllText(Path.Combine(Settings.DataDir, "exit-country.txt")).Trim(); } catch (Exception) { }
+                    var gf = new GuardForm(Settings.Load(), lastCountry, ns => { });
+                    gf.Show(); Application.Run(gf); return;
+                }
                 if (Array.IndexOf(args, "--settings") >= 0) { try { var sf = new SettingsForm(Settings.Load()); sf.Show(); sf.Activate(); Application.Run(sf); } catch (Exception) { } return; }
                 Application.Run(new TrayApp(openDashboard));
             }
@@ -343,11 +348,24 @@ namespace AgentNet
             return b;
         }
 
+        // Process names may be patterns. The old exact name 'language_server' never matches the real helper binary, so it is upgraded.
+        public static string MigrateProcs(string procs)
+        {
+            var parts = new List<string>();
+            foreach (string raw in procs.Split(','))
+            {
+                string t = raw.Trim();
+                if (t.Length == 0) continue;
+                parts.Add(t == "language_server" ? "language_server*" : t);
+            }
+            return string.Join(",", parts.ToArray());
+        }
+
         public static List<AppGroup> DefaultApps()
         {
             return new List<AppGroup>
             {
-                new AppGroup { Name = "Antigravity", Procs = "Antigravity,language_server", Enabled = true, UdpBlock = true },
+                new AppGroup { Name = "Antigravity", Procs = "Antigravity,language_server*", Enabled = true, UdpBlock = true },
                 new AppGroup { Name = "Chrome", Procs = "chrome", Enabled = true, UdpBlock = true },
                 new AppGroup { Name = "Claude", Procs = "claude", Enabled = true, UdpBlock = true },
                 new AppGroup { Name = "Codex", Procs = "codex", Enabled = true, UdpBlock = true }
@@ -390,7 +408,7 @@ namespace AgentNet
                     case "direct": direct.Add(v.ToLowerInvariant()); break;
                     case "app":
                         string[] p = v.Split('|');
-                        if (p.Length >= 3) apps.Add(new AppGroup { Name = p[0], Procs = p[1], Enabled = p[2] == "1", UdpBlock = p.Length >= 4 && p[3] == "1" });
+                        if (p.Length >= 3) apps.Add(new AppGroup { Name = p[0], Procs = MigrateProcs(p[1]), Enabled = p[2] == "1", UdpBlock = p.Length >= 4 && p[3] == "1" });
                         break;
                 }
             }
@@ -411,9 +429,12 @@ namespace AgentNet
                 "guardIpv6=" + (GuardIpv6 ? "1" : "0"),
                 "guardShecan=" + (GuardShecan ? "1" : "0"),
                 "killSwitch=" + (KillSwitch ? "1" : "0"),
+                "autoFixDns=" + (AutoFixDns ? "1" : "0"),
                 "logLevel=" + LogLevel,
                 "theme=" + Theme
             };
+            foreach (var c in Countries) lines.Add("country=" + c);
+            foreach (var d in DirectDomains) lines.Add("direct=" + d);
             foreach (var a in Apps) lines.Add("app=" + a.Name + "|" + a.Procs + "|" + (a.Enabled ? "1" : "0") + "|" + (a.UdpBlock ? "1" : "0"));
             File.WriteAllLines(FilePath, lines.ToArray());
         }
@@ -583,6 +604,12 @@ namespace AgentNet
                 snap.Doctor.Add(new[] { Str(d, "level"), Str(d, "name"), Str(d, "msg") });
 
             snap.Rows = BuildRows(items, s, paused, snap.Killed);
+            try
+            {
+                string cc = Actions.ExitCountry(snap);
+                if (!string.IsNullOrEmpty(cc)) File.WriteAllText(Path.Combine(Settings.DataDir, "exit-country.txt"), cc);
+            }
+            catch (Exception) { }
 
             int ok = 0;
             Row firstBad = null;
@@ -723,7 +750,7 @@ namespace AgentNet
             if (sp > 0) { ip = exMsg.Substring(0, sp); cc = exMsg.Substring(sp + 3).Split(' ')[0]; }
             rows.Add(new Row
             {
-                Name = "Egress IP", L = (ex == null || lv(ex) == Level.Warn) ? Level.Warn : Level.Ok,
+                Name = "Egress IP", L = (ex == null || lv(ex) == Level.Warn) ? Level.Warn : (lv(ex) == Level.Info ? Level.Info : Level.Ok),
                 Val = string.IsNullOrEmpty(cc) ? "Unknown" : cc, Sub = ip
             });
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=AgentNet guard (fail-closed fence, tunnel watchdog)
+Documentation=https://github.com/MahdiAsadolahzade/agent-net
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/agentnet guard
+# Whatever the reason the guard stops, undo the fence and the IPv6 changes it made.
+ExecStopPost=/usr/bin/agentnet restore
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

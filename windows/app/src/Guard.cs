@@ -64,14 +64,14 @@ namespace AgentNet
             _strict.CheckedChanged += (sender, e) => { SetStrict(_strict.Checked); };
             _body.Controls.Add(_strict);
             _y += 26;
-            var det = Txt("Fail-closed rules: protected apps can only leave through the tunnel, so they lose the network the moment it drops. Kill-switch, UDP block for every protected app, IPv6 off, Shecan stopped, DNS on the tunnel resolver. It never changes the time zone, the language or any browser setting.", _y, 16, W - 40, _t.Muted, 8.5f);
+            var det = Txt("Fail-closed rules: protected apps can only leave through the tunnel, so they lose the network the moment it drops. Kill-switch, UDP block for every protected app, IPv6 off, Shecan stopped, DNS on the tunnel resolver. It never changes the language or any browser setting. The time zone is changed only when you confirm it before an app starts.", _y, 16, W - 40, _t.Muted, 8.5f);
             _y += det.PreferredHeight + 14;
 
             // App table
             Card("Protected apps");
             var head = Txt("App", _y, 16, 200, _t.Muted, 8.5f);
             Txt("State", _y, 230, 90, _t.Muted, 8.5f);
-            Txt("PIDs Â· TCP Â· UDP", _y, 330, 140, _t.Muted, 8.5f);
+            Txt("PIDs · TCP · UDP", _y, 330, 140, _t.Muted, 8.5f);
             _y += 20;
             foreach (var a in _s.Apps) AppRow(a);
             _y += 6;
@@ -79,7 +79,7 @@ namespace AgentNet
             // Browser checklist
             Card("Browser leak checklist (manual)");
             Bullet("WebRTC can reveal the real IP through UDP. Set the browser policy WebRtcIPHandlingPolicy to disable_non_proxied_udp (Chrome/Edge enterprise policy). AgentNet cannot change this for you.");
-            Bullet("Chrome: Settings â†’ Privacy and security â†’ Security â†’ Use secure DNS. Turn it off or keep it on a resolver that goes through the tunnel.");
+            Bullet("Chrome: Settings → Privacy and security → Security → Use secure DNS. Turn it off or keep it on a resolver that goes through the tunnel.");
             Bullet("Keep the browser on the system proxy or on the protected list, so its traffic is covered by the kill-switch.");
             _y += 6;
 
@@ -88,7 +88,7 @@ namespace AgentNet
             string tz = TimeZoneInfo.Local.DisplayName;
             _tzNote.Text = string.IsNullOrEmpty(exitCountry)
                 ? "Exit country is unknown. Run Refresh on the dashboard."
-                : "Time zone: " + tz + ". Exit country: " + exitCountry + ". AgentNet only shows this; it does not change your time zone.";
+                : "Time zone: " + tz + ". Exit country: " + exitCountry + ". If they do not match, AgentNet asks before it changes the time zone.";
             _tzNote.Location = new Point(16, _y);
             _tzNote.Size = new Size(W - 32, 36);
             _tzNote.ForeColor = _t.Muted;
@@ -133,7 +133,7 @@ namespace AgentNet
             Dictionary<string, object> st;
             try { st = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path)); }
             catch (Exception) { _stamp.Text = "guard status unreadable"; return; }
-            _stamp.Text = "Guard updated " + DateTime.Now.ToString("HH:mm:ss") + " Â· " + (st.ContainsKey("paused") && (bool)st["paused"] ? "PAUSED" : "running");
+            _stamp.Text = "Guard updated " + DateTime.Now.ToString("HH:mm:ss") + " · " + (st.ContainsKey("paused") && (bool)st["paused"] ? "PAUSED" : "running");
             var byName = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
             object raw;
             if (st.TryGetValue("apps", out raw) && raw is object[])
@@ -158,7 +158,7 @@ namespace AgentNet
                 else if (killed) { state.Text = "BLOCKED"; state.ForeColor = _t.Bad; }
                 else if (!running) { state.Text = "Not running"; state.ForeColor = _t.Muted; }
                 else { state.Text = "Protected"; state.ForeColor = _t.Ok; }
-                counts.Text = d["pids"] + " Â· " + d["tcp"] + " Â· " + d["udp"];
+                counts.Text = d["pids"] + " · " + d["tcp"] + " · " + d["udp"];
                 unblock.Visible = killed;
             }
         }
@@ -218,7 +218,7 @@ namespace AgentNet
 
         private void Bullet(string text)
         {
-            var l = new Label { Text = "â€¢  " + text, Location = new Point(16, _y), MaximumSize = new Size(W - 40, 0), AutoSize = true, ForeColor = _t.Muted, Font = new Font("Segoe UI", 8.5f) };
+            var l = new Label { Text = "•  " + text, Location = new Point(16, _y), MaximumSize = new Size(W - 40, 0), AutoSize = true, ForeColor = _t.Muted, Font = new Font("Segoe UI", 8.5f) };
             _body.Controls.Add(l);
             _y += l.PreferredHeight + 6;
         }

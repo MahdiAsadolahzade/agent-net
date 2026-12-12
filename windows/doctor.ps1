@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Continue'
 $dir = $PSScriptRoot
 $cfg = Get-Content (Join-Path $dir 'proxy.json') -Raw | ConvertFrom-Json
 $proxy = [string]$cfg.proxy
-$tunName = 'singbox_tun'
+$tunName = if ($cfg.tunAdapter) { [string]$cfg.tunAdapter } else { 'singbox_tun' }
+$tunDnsPrefix = if ($cfg.tunDnsPrefix) { [string]$cfg.tunDnsPrefix } else { '172.18.*' }
 $script:fails = 0; $script:warns = 0
 $script:results = @()
 
@@ -56,12 +57,20 @@ if ($v6bind) { Show 'WARN' 'IPv6 on adapters' (($v6bind.Name) -join ', ') } else
 
 # 4. DNS on physical adapters should not go straight to router/ISP
 $dnsBad = @()
+$dnsV6 = @()
 Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.ServerAddresses -and $_.InterfaceAlias -ne $tunName } | ForEach-Object {
     $a = (Get-NetAdapter -Name $_.InterfaceAlias -ErrorAction SilentlyContinue)
-    $srv = @($_.ServerAddresses | Where-Object { $_ -notlike '172.18.*' -and $_ -notmatch '^127\.' }); if ($srv.Count -gt 0 -and $a -and $a.Status -eq 'Up' -and $_.InterfaceAlias -notmatch 'vEthernet') { $dnsBad += "$($_.InterfaceAlias)=$($srv -join '/')" }
+    $srv = @($_.ServerAddresses | Where-Object { $_ -notlike $tunDnsPrefix -and $_ -notmatch '^127\.' }); if ($srv.Count -gt 0 -and $a -and $a.Status -eq 'Up' -and $_.InterfaceAlias -notmatch 'vEthernet') { $dnsBad += "$($_.InterfaceAlias)=$($srv -join '/')" }
+}
+# IPv6 DNS servers are not covered by the IPv4 check above, and they still answer when IPv6 is only partly off.
+Get-DnsClientServerAddress -AddressFamily IPv6 | Where-Object { $_.ServerAddresses -and $_.InterfaceAlias -ne $tunName } | ForEach-Object {
+    $a = (Get-NetAdapter -Name $_.InterfaceAlias -ErrorAction SilentlyContinue)
+    if ($a -and $a.Status -eq 'Up' -and $_.InterfaceAlias -notmatch 'vEthernet') { $dnsV6 += "$($_.InterfaceAlias)=$($_.ServerAddresses -join '/')" }
 }
 if ($dnsBad.Count -eq 0) { Show 'OK' 'DNS on adapters' 'no direct DNS servers on connected adapters' }
 else { Show 'WARN' 'DNS on adapters' (($dnsBad -join '; ') + ' - DNS may bypass the tunnel') }
+if ($dnsV6.Count -eq 0) { Show 'OK' 'IPv6 DNS servers' 'none on connected adapters' }
+else { Show 'WARN' 'IPv6 DNS servers' (($dnsV6 -join '; ') + ' - IPv6 resolvers can bypass the tunnel') }
 
 # 5. Shecan DNS must be off while using v2ray
 $sh = Get-Service -Name 'shecandns' -ErrorAction SilentlyContinue
@@ -73,19 +82,32 @@ else { Show 'OK' 'Shecan service' "$($sh.Status) / $($sh.StartType)" }
 $fw = Get-NetFirewallRule -DisplayName 'Antigravity-ProxyOnly*' -ErrorAction SilentlyContinue
 if ($fw) { Show 'INFO' 'firewall rule' "present, Enabled=$($fw[0].Enabled)" } else { Show 'OK' 'firewall rule' 'not present' }
 
-# 7. Exit IP and country
-try {
-    $ip = Invoke-RestMethod -Uri 'https://ipinfo.io/json' -TimeoutSec 15
-    Show 'INFO' 'exit IP / country' "$($ip.ip) / $($ip.country) ($($ip.org))"
-} catch { Show 'WARN' 'exit IP / country' 'lookup failed' }
+# 7. Exit IP and country. Skipped while the tunnel is down: the request would go out with the real IP.
+$tunIsUp = [bool]($tun -and $tun.Status -eq 'Up')
+if (-not $tunIsUp) {
+    Show 'INFO' 'exit IP / country' 'skipped: tunnel is down (the lookup would show your real IP)'
+} else {
+    try {
+        $ip = Invoke-RestMethod -Uri 'https://ipinfo.io/json' -TimeoutSec 15
+        Show 'INFO' 'exit IP / country' "$($ip.ip) / $($ip.country) ($($ip.org))"
+    } catch { Show 'WARN' 'exit IP / country' 'lookup failed' }
+}
 
 # 8. Live connections of agent processes: every remote IP must route via TUN
 $agentProcs = Get-Process | Where-Object { $_.ProcessName -match 'antigravity|language_server|claude|codex' }
 if (-not $agentProcs) { Show 'INFO' 'agent connections' 'no agent app running' }
 else {
     $ids = $agentProcs | Select-Object -ExpandProperty Id
-    $remotes = Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess -and $_.RemoteAddress -notmatch '^(127\.|::1|0\.0\.0\.0)' } | Select-Object -ExpandProperty RemoteAddress -Unique
+    $conns = @(Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess -and $_.RemoteAddress -notmatch '^(127\.|::1|0\.0\.0\.0)' })
+    $remotes = @($conns | Select-Object -ExpandProperty RemoteAddress -Unique)
     $bad = @()
+    # Source address on a physical adapter means the socket was bound to that NIC.
+    $aliasByIp = @{}
+    foreach ($a in @(Get-NetIPAddress -ErrorAction SilentlyContinue)) { $aliasByIp[[string]$a.IPAddress] = $a.InterfaceAlias }
+    foreach ($c in $conns) {
+        $la = [string]$c.LocalAddress
+        if ($la -notmatch '^(127\.|::1)' -and $aliasByIp.ContainsKey($la) -and $aliasByIp[$la] -ne $tunName) { $bad += "local $la on $($aliasByIp[$la])" }
+    }
     foreach ($ra in $remotes) {
         $rr = Find-NetRoute -RemoteIPAddress $ra -ErrorAction SilentlyContinue | Where-Object InterfaceAlias | Select-Object -First 1
         if ($rr -and $rr.InterfaceAlias -ne $tunName) { $bad += "$ra via $($rr.InterfaceAlias)" }

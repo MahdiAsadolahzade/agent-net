@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Codex (AgentNet)
+Comment=Run Codex through the AgentNet tunnel
+Exec=agentnet run codex
+Icon=network-vpn
+Terminal=true
+Categories=Development;Network;
+StartupNotify=false

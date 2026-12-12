@@ -1,0 +1,34 @@
+{
+  "proxy": "127.0.0.1:10808",
+  "tunAdapter": "tun0",
+  "httpTest": "https://www.google.com/generate_204",
+  "dnsTests": ["cloudcode-pa.googleapis.com", "api.anthropic.com", "api.openai.com", "github.com"],
+  "countries": ["DE", "NL", "FI", "SE"],
+  "stateDir": "/var/lib/agentnet",
+  "guard": {
+    "ipv6": true,
+    "watchdogGraceSeconds": 8
+  },
+  "apps": {
+    "antigravity": {
+      "command": "antigravity",
+      "processNames": ["antigravity*", "language_server*"],
+      "args": ["--proxy-server={proxy}"]
+    },
+    "claude": {
+      "command": "claude-desktop",
+      "processNames": ["claude*"],
+      "args": ["--proxy-server={proxy}"]
+    },
+    "chrome": {
+      "command": "google-chrome",
+      "processNames": ["chrome*"],
+      "args": ["--proxy-server={proxy}"]
+    },
+    "codex": {
+      "command": "codex",
+      "processNames": ["codex*"],
+      "args": []
+    }
+  }
+}

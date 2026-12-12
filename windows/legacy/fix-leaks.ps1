@@ -1,4 +1,6 @@
-﻿# fix-leaks.ps1  (RUN AS ADMINISTRATOR)
+﻿# LEGACY: superseded by the guard (windows/guard). Kept only for manual recovery. It does not handle the TUN guard,
+# fail-closed rules or state records; use the AgentNet tray menu (Stop guard task) instead, which restores the recorded state.
+# fix-leaks.ps1  (RUN AS ADMINISTRATOR)
 # 1) Stop Shecan DNS service and set it to Manual (so it does not start at boot)
 # 2) Disable IPv6 on physical adapters (not on the sing-box TUN adapter)
 # Undo: undo-leaks.ps1

@@ -1,0 +1,67 @@
+# Tests and builds for every pull request and every push to main. Nothing is published here.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        working-directory: linux
+        run: python -m unittest tests.test_netstate tests.test_guard
+
+  macos-tests:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        working-directory: macos
+        run: python3 -m unittest discover -s tests -p "test_*.py"
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build installer
+        shell: pwsh
+        run: ./windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: windows/build/dist/*.exe
+          if-no-files-found: error
+
+  linux-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tarball and deb
+        run: bash linux/packaging/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: linux/dist/*
+          if-no-files-found: error
+
+  macos-package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build menu bar app and dmg
+        run: bash macos/packaging/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-packages
+          path: macos/dist/*
+          if-no-files-found: error

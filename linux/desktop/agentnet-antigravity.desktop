@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Antigravity (AgentNet)
+Comment=Run Antigravity through the AgentNet tunnel
+Exec=agentnet run antigravity
+Icon=network-vpn
+Terminal=false
+Categories=Development;Network;
+StartupNotify=false

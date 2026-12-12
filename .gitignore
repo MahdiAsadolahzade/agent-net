@@ -1,5 +1,14 @@
 # Build output (attach these to GitHub Releases instead of committing them)
 windows/app/build/
+windows/build/
+linux/build/
+linux/dist/
+macos/build/
+macos/dist/
+*.deb
+*.AppImage
+*.tar.gz
+*.sha256
 windows/app/*.exe
 *.exe
 *.msi
@@ -7,6 +16,10 @@ windows/app/*.exe
 *.dmg
 *.pkg
 *.ipa
+
+# Python caches
+__pycache__/
+*.pyc
 
 # .NET / Xcode / Swift build output
 bin/

@@ -9,6 +9,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -63,7 +64,23 @@ namespace AgentNet
             switch (app)
             {
                 case "Antigravity": return s.AntigravityExe;
-                case "Claude": return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"AnthropicClaude\claude.exe");
+                case "Claude":
+                {
+                    // The real binary lives in app-<version>\ (the top-level claude.exe is an updater stub). Use the newest one.
+                    string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AnthropicClaude");
+                    if (Directory.Exists(root))
+                    {
+                        string newest = null;
+                        foreach (string d in Directory.GetDirectories(root, "app-*"))
+                        {
+                            string candidate = Path.Combine(d, "claude.exe");
+                            if (!File.Exists(candidate)) continue;
+                            if (newest == null || Directory.GetLastWriteTime(d) > Directory.GetLastWriteTime(Path.GetDirectoryName(newest))) newest = candidate;
+                        }
+                        if (newest != null) return newest;
+                    }
+                    return Path.Combine(root, "claude.exe");
+                }
                 case "Chrome":
                     foreach (string c in new[] { Environment.GetEnvironmentVariable("ProgramFiles") + @"\Google\Chrome\Application\chrome.exe", Environment.GetEnvironmentVariable("ProgramFiles(x86)") + @"\Google\Chrome\Application\chrome.exe" })
                         if (File.Exists(c)) return c;
@@ -80,10 +97,28 @@ namespace AgentNet
             { "DK", "Romance Standard Time" }, { "FI", "FLE Standard Time" }, { "GB", "GMT Standard Time" }
         };
 
+        // TUN adapter name from proxy.json (tunAdapter), default singbox_tun. Same key the guard and doctor read.
+        public static string TunName()
+        {
+            try
+            {
+                string p = Path.Combine(Settings.Load().ToolsDir, "proxy.json");
+                if (File.Exists(p))
+                {
+                    var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(p));
+                    object v;
+                    if (d.TryGetValue("tunAdapter", out v) && v != null && v.ToString().Trim().Length > 0) return v.ToString().Trim();
+                }
+            }
+            catch (Exception) { }
+            return "singbox_tun";
+        }
+
         public static bool TunnelUp()
         {
+            string tun = TunName();
             foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
-                if (ni.Name == "singbox_tun" && ni.OperationalStatus == OperationalStatus.Up)
+                if (ni.Name == tun && ni.OperationalStatus == OperationalStatus.Up)
                     return Process.GetProcessesByName("sing-box").Length > 0;
             return false;
         }
@@ -124,10 +159,11 @@ namespace AgentNet
             string want;
             if (ZoneForCountry.TryGetValue(cc, out want) && TimeZoneInfo.Local.Id != want)
             {
-                bool ok = Dialogs.Ask(owner, "Match the time zone first",
-                    "Your Windows time zone is " + TimeZoneInfo.Local.DisplayName + ", but the exit country is " + cc + ". Set the time zone to " + want + " before starting " + app + ". The app will not start until the two match.",
-                    "Set time zone and start", "Cancel", t);
-                if (!ok) return false;
+                int choice = Dialogs.Choose(owner, "Time zone does not match",
+                    "Your Windows time zone is " + TimeZoneInfo.Local.DisplayName + ", but the exit country is " + cc + ". A mismatch can reveal the tunnel. Set the time zone to " + want + " and start " + app + ", or start it without changing the time zone.",
+                    "Set time zone", "Start without change", "Cancel", t);
+                if (choice == 2) return false;
+                if (choice == 1) return true;
                 string err = SetTimeZone(want);
                 TimeZoneInfo.ClearCachedData();
                 if (err != null || TimeZoneInfo.Local.Id != want)
@@ -167,7 +203,7 @@ namespace AgentNet
             foreach (var g in s.Apps) if (g.Name == app) procs.AddRange(g.ProcList());
             foreach (string p in procs)
             {
-                if (Process.GetProcessesByName(p).Length > 0)
+                if (ProcessRunning(p))
                 {
                     Dialogs.ShowError(owner, app + " is already running", "Close " + app + " fully first, otherwise the new instance ignores the proxy.", p, t);
                     return;
@@ -180,6 +216,19 @@ namespace AgentNet
             psi.EnvironmentVariables["NO_PROXY"] = "localhost,127.0.0.1,::1";
             psi.EnvironmentVariables["no_proxy"] = "localhost,127.0.0.1,::1";
             Process.Start(psi);
+        }
+
+        // True when a process whose name matches pattern (plain name or with * wildcards, e.g. language_server*) is running.
+        public static bool ProcessRunning(string pattern)
+        {
+            if (pattern.IndexOf('*') < 0) return Process.GetProcessesByName(pattern).Length > 0;
+            var rx = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            foreach (Process p in Process.GetProcesses())
+            {
+                try { if (rx.IsMatch(p.ProcessName)) return true; } catch (Exception) { }
+            }
+            return false;
         }
 
         // Pause for a number of minutes, or until resumed when minutes is 0. The guard reads this file every second.
@@ -333,7 +382,7 @@ namespace AgentNet
 
     internal sealed class TrayApp : ApplicationContext
     {
-        public const string Version = "1.1.0";
+        public const string Version = AppVersion.Current;
 
         private readonly NotifyIcon _ni = new NotifyIcon();
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();

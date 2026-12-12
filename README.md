@@ -1,155 +1,167 @@
-﻿# AgentNet
+﻿<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="shared/design/logo/agentnet-wordmark-color-on-dark.svg">
+    <img alt="AgentNet" src="shared/design/logo/agentnet-wordmark-color-on-light.svg" width="360">
+  </picture>
+</p>
 
-Run AI coding agents (Antigravity, Claude, Codex, Chrome and others) through a proxy tunnel, and keep them from leaking your real IP address.
+<h1 align="center">AgentNet: keep AI coding agents from leaking your real IP</h1>
 
-AgentNet is a guard and launcher. It watches the tunnel, blocks the protected apps from reaching the internet directly, and closes them if the tunnel drops. The same design runs on Windows, Linux and macOS, with one version number for all three.
+<p align="center">
+  <a href="https://github.com/MahdiAsadolahzade/agent-net/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/MahdiAsadolahzade/agent-net/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/MahdiAsadolahzade/agent-net/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MahdiAsadolahzade/agent-net"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/MahdiAsadolahzade/agent-net"></a>
+  <img alt="Platforms: Windows, Linux, macOS" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-blue">
+</p>
+
+AgentNet runs AI coding agents such as **Claude**, **Antigravity**, **Codex** and **Chrome** through your proxy tunnel. It blocks them from reaching the internet directly, turns off IPv6, checks DNS and the exit country, and closes the protected apps when the tunnel drops. It is a guard and launcher, not a VPN: you bring a proxy client with a TUN adapter (for example sing-box).
+
+Windows, Linux and macOS share one design and one version number.
 
 ## Download
 
-Each release is on the [Releases page](../../releases) with one `SHA256SUMS.txt` for every file.
+Get the installer for your system from the [latest release](https://github.com/MahdiAsadolahzade/agent-net/releases/latest). Every release lists a `SHA256SUMS.txt` so you can check your download.
 
-| OS | File | How to install |
-|----|------|----------------|
+| System | File | Install |
+|---|---|---|
 | Windows 10/11 | `AgentNet-Setup-<version>.exe` | Run it. It asks for administrator rights. |
 | Linux (Debian, Ubuntu) | `agentnet_<version>_all.deb` | `sudo apt install ./agentnet_<version>_all.deb` |
-| Linux (any distro) | `agentnet-linux-<version>.tar.gz` | Unpack, then follow the Linux section |
-| macOS 11+ | `AgentNet-<version>.dmg` | Open it, double-click `Install AgentNet.command`, enter your password |
+| Linux (any distro) | `agentnet-linux-<version>.tar.gz` | Unpack and follow [Linux](#linux) |
+| macOS 11+ | `AgentNet-<version>.dmg` | Open it and double-click `Install AgentNet.command` |
 
-The release version is in the `VERSION` file at the repository root. A release tag is `v<version>`, for example `v1.2.0`.
+## Features
 
-## Repository layout
+- **Fail-closed rules.** Protected apps can only leave through the tunnel. On Windows this is done with firewall rules, on Linux with an nftables fence, and on macOS with pf strict mode.
+- **Kill-switch (Windows).** If a protected app opens a connection outside the tunnel, its traffic is blocked. It takes three checks in a row (about 10 seconds) before a block, so a single wrong route check cannot block an app for good.
+- **Watchdog.** When the tunnel drops, protected apps get a close request, then a force-stop after a short grace period.
+- **IPv6 off, DNS checks.** IPv6 is turned off on physical network adapters while the guard runs, and restored when it stops. `doctor` reports DNS servers that could bypass the tunnel.
+- **Exit country check.** An app starts only when the exit country is on your allowed list.
+- **`doctor` health check.** A read-only report of the tunnel, routes, IPv6, DNS, firewall rules and open connections.
+- **Clean uninstall (Windows).** The uninstaller restores every network change, removes its firewall rules and data, and lists anything it could not remove.
+
+## How it works
 
 ```
-VERSION    Single version number for all platforms
-windows/   Windows app: WinForms tray + dashboard, PowerShell guard, installer
-linux/     Linux CLI, guard (nftables + cgroup fence), systemd unit, desktop launchers, packaging
-macos/     macOS CLI and guard (pf strict mode, LaunchDaemon), menu bar app, packaging
-shared/    Platform-independent assets: design system, logos, icons, docs
-docs/      Release process, leak audit and release notes
-.github/   CI (tests and builds on every change) and release (draft release on a v* tag)
+ your app (Claude, Antigravity, Codex, Chrome)
+        │  only allowed through the TUN adapter
+        ▼
+ proxy client in TUN mode (sing-box, v2rayN, ...)  ──►  internet
+        ▲
+        │  checks every few seconds
+ AgentNet guard: routes, IPv6, DNS, connections, kill-switch, watchdog
 ```
 
-Each platform has the same commands and the same safety rules. See [docs/leak-audit.md](docs/leak-audit.md) for what was checked and what remains a limit, and [SECURITY.md](SECURITY.md) for the risks you accept by using the pause switch.
+The guard starts the protected apps through the proxy, watches the tunnel and the connections of those apps, and enforces the rules above. It never changes the language or a browser setting.
 
-## Requirements (all platforms)
+## Requirements
 
-- A proxy client with a **TUN mode** adapter (for example sing-box, or v2rayN with sing-box on Windows). A plain system proxy does not stop leaks from apps that ignore it.
-- The proxy listens on `127.0.0.1:10808` by default (change it in the config).
+- A proxy client with a **TUN mode** adapter. A plain system proxy does not stop apps that ignore it.
+- The proxy listens on `127.0.0.1:10808` by default. You can change it in the config.
+- Administrator (Windows) or root (Linux, macOS) rights for the guard.
 
 ## Windows
 
-Requirements: Windows 10 or 11, and administrator rights for the first install.
-
-Command-line tool (`windows/agent-proxy.ps1`):
-
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows\agent-proxy.ps1" check
-powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows\agent-proxy.ps1" list
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows\agent-proxy.ps1" run antigravity
-powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows\agent-proxy.ps1" system-on
-powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows\agent-proxy.ps1" system-off
-```
-
-Read-only health check (no changes made):
-
-```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\windows\doctor.ps1"
 ```
 
-### Configuration
-
-`windows/proxy.json` holds the proxy address, the TUN adapter name (`tunAdapter`, default `singbox_tun`), the TUN DNS prefix (`tunDnsPrefix`), DNS test names and the app list. It contains no secrets. Executable paths may use environment variables such as `%LOCALAPPDATA%`, and may use `*` for a version folder (for example `AnthropicClaude\app-*\claude.exe`).
-
-To add an app, add an entry under `apps`:
-- `"exe": "full path"` if the app has a known executable (environment variables are expanded).
-- `"command": "name"` if the app runs from `PATH`.
-- `processName` is used to avoid starting the app twice and to find its processes. It may end with `*`.
-- `args` may contain `{proxy}`.
+Settings are in `windows/proxy.json`: proxy address, the TUN adapter name (`tunAdapter`), the DNS prefix of the tunnel resolver (`tunDnsPrefix`) and the app list. The file holds no secrets. Paths may use environment variables such as `%LOCALAPPDATA%` and `*` for a version folder.
 
 ## Linux
 
-Requirements: a systemd distribution with `nftables`, `iproute2`, `systemd` and Python 3.8 or newer. The `.deb` installs these.
+Requires a systemd distribution with `nftables`, `iproute2` and Python 3.8 or newer. The `.deb` installs them.
 
 ```bash
 sudo apt install ./agentnet_<version>_all.deb
-sudo systemctl enable --now agentnet-guard     # the guard runs as root and starts at boot
-sudo agentnet doctor                            # read-only health check
-agentnet run antigravity                        # start an app through the tunnel
+sudo systemctl enable --now agentnet-guard   # the guard runs as root and starts at boot
+sudo agentnet doctor                          # read-only health check
+agentnet run antigravity                      # start an app through the tunnel
 ```
 
-The guard does three things:
-- **Fence (nftables).** Protected apps are placed in the `agentnet.slice` cgroup. An nftables rule drops their traffic unless it goes out through the TUN interface or loopback. If the tunnel is down, they cannot reach the internet directly.
-- **Watchdog.** When the tunnel is gone for two checks in a row, the protected apps are asked to exit (SIGTERM), then killed after a grace period.
-- **IPv6.** IPv6 is turned off on the physical adapters while the guard runs, and restored on stop (`agentnet restore`).
-
-Commands: `doctor`, `check`, `list`, `run <app>`, `status`, `pause [minutes]`, `resume`, and root-only `guard` and `restore`.
-
-Configuration: `/usr/lib/agentnet/agentnet.json` is the default. Put changes in `/etc/agentnet/config.json` (for example `"tunAdapter": "tun0"` if your client uses another name). Desktop launchers for each app are in `/usr/share/applications`.
-
-Only apps started through `agentnet run <app>` (the desktop launchers call it) are placed in the fenced slice. An app started by any other means is not covered by the fence, so start it through AgentNet.
+- **Fence (nftables).** Apps started with `agentnet run` are placed in the `agentnet.slice` cgroup. An nftables rule drops their traffic unless it leaves through the TUN adapter or loopback.
+- **IPv6.** Turned off on physical adapters while the guard runs.
+- Commands: `doctor`, `check`, `list`, `run <app>`, `status`, `pause [minutes]`, `resume`, and the root-only `guard` and `restore`.
+- Config: `/usr/lib/agentnet/agentnet.json` is the default. Put changes in `/etc/agentnet/config.json`, for example `"tunAdapter": "tun0"`.
+- The desktop launchers call `agentnet run <app>`, so an app started from the menu is fenced. An app started any other way is not covered.
 
 ## macOS
 
-Requirements: macOS 11 or newer, with the Command Line Tools installed (they provide `/usr/bin/python3`). Install with the `.dmg`:
+Requires macOS 11 or newer and the Command Line Tools (they provide `/usr/bin/python3`).
 
 1. Open `AgentNet-<version>.dmg`, double-click **Install AgentNet.command** and enter your password.
 2. Check the tunnel: `sudo /usr/local/bin/agentnet doctor`.
-3. If your TUN adapter is not `utun4`, edit `/Library/Application Support/AgentNet/config.json` and set `"tunAdapter"` to the name shown by `ifconfig` for the TUN (the `utunN` with the proxy client's address). Then restart the guard: `sudo launchctl kickstart -k system/com.agentnet.guard`.
+3. If your TUN adapter is not `utun4`, set `"tunAdapter"` in `/Library/Application Support/AgentNet/config.json`, then run `sudo launchctl kickstart -k system/com.agentnet.guard`.
 
-The menu bar app (shield icon) shows the guard state and offers pause for 30 minutes, resume, restore network and open log. Each action asks for your administrator password.
+A menu bar app (shield icon) shows the guard state and offers pause for 30 minutes, resume, restore network and open the log. Each action asks for your administrator password. The guard runs as a LaunchDaemon (`com.agentnet.guard`) that starts at boot. To uninstall, double-click **Uninstall AgentNet.command** in the disk image.
 
-The guard runs as a LaunchDaemon (`com.agentnet.guard`) that starts at boot. To uninstall, open the disk image again and double-click **Uninstall AgentNet.command**. It restores the network first.
+## FAQ
+
+**Does AgentNet guarantee that nothing leaks?**
+No. It reduces the most common leaks, but it cannot see everything. Read [Limits](#limits) and [SECURITY.md](SECURITY.md) first.
+
+**Is it a VPN?**
+No. AgentNet does not carry your traffic. It checks and controls the apps that use your proxy client's TUN adapter. You still need a proxy client such as sing-box or v2rayN in TUN mode.
+
+**Does AgentNet send data anywhere?**
+It sends no telemetry. The only outside requests are the exit-IP check to `ipinfo.io` (to show your exit IP and country) and a connectivity test to `google.com/generate_204`. Both go through the tunnel when it is up.
+
+**Which apps are supported?**
+The defaults are Antigravity, Claude, Codex and Chrome. Any app can be added to the config with its process name. Apps are matched by process name, so a tool that runs under Node (for example Claude Code) may not be matched. Check with `doctor`.
+
+**What does the kill-switch do exactly? (Windows)**
+It watches the connections of protected apps. If one of them connects to an address that is routed outside the tunnel, the app's outbound traffic is blocked. The block needs three checks in a row, and it stays until you unblock the app. It does not lift on its own. Linux and macOS have no per-app kill-switch; they use the fence and strict mode described above.
+
+**Does it change my DNS?**
+On Windows, the guard can point physical adapters at the tunnel resolver (`autoFixDns`) and restores the original servers when it stops. On Linux and macOS, DNS is reported by `doctor` but not changed.
 
 ## Limits
 
-- AgentNet only controls apps started through it. For a full lock, the proxy client must run in TUN mode and the guard must be running.
-- Changing the system DNS (for example Shecan) does not route traffic through the proxy. It is not enough on its own.
-- Devices on the local network are unreachable from protected apps by design.
-- **macOS:** the packet filter (pf) cannot tell apps apart. Strict mode blocks **all** non-root traffic on physical interfaces (`en*`) as soon as the tunnel has been seen up, so Safari, Mail and the local network are affected too. This is the price of a real kill switch on macOS. Only the tunnel client (root) can use the physical links. The guard is applied only after the tunnel has been up once, so a Mac that starts without the tunnel is not locked out.
-- **macOS:** Apple's pf rules are changed while the guard runs. A macOS update may replace `/etc/pf.conf`; the guard keeps the copy it made first, and `sudo agentnet restore` puts that copy back.
-- **Linux:** DNS is reported by `doctor` but not changed automatically. Set your DNS through the tunnel client.
-- **Tools that run through Node or npm** (for example Claude Code) are matched only by their process name, so the guard may not see them. Add them to the app list with a process name that matches, and check with `doctor`.
-- Protection depends on the tunnel client. If it crashes without restoring its own TUN adapter, the guard closes the protected apps but cannot repair the client.
+- AgentNet only controls the apps it starts or knows by name. Other apps are not protected.
+- The proxy client must run in TUN mode for a full lock. If it crashes without restoring its own adapter, AgentNet closes the protected apps but cannot repair the client.
+- Changing system DNS alone (for example Shecan) does not route traffic through the proxy.
+- Devices on your local network are unreachable from protected apps by design.
+- **macOS:** the packet filter cannot tell apps apart. Strict mode blocks all non-root traffic on physical interfaces (`en*`) once the tunnel has been seen up, so other apps and the local network are affected too.
+- **Linux and macOS:** DNS is not changed automatically, and there is no per-app kill-switch.
+- **Tools that run through Node or npm** are matched by process name only.
+- Administrators and root can always stop the guard. The pause switch is covered in [SECURITY.md](SECURITY.md).
 
-## Building from source
+Full audit results, accepted risks and unverified items: [docs/leak-audit.md](docs/leak-audit.md).
 
-### Windows
+## Build from source
 
-Requires Windows and the .NET Framework C# compiler (`csc.exe`) that ships with it. From the repository root:
+**Windows** (uses the .NET Framework C# compiler that ships with Windows):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\build.ps1
 ```
 
-This writes `windows\build\dist\AgentNet-Setup-<version>.exe`. It reads the version from `VERSION` and embeds the payload, so the installer is a single file.
+Output: `windows\build\dist\AgentNet-Setup-<version>.exe`.
 
-### Linux
-
-```bash
-bash linux/packaging/build.sh      # needs bash, tar, gzip, sha256sum; dpkg-deb for the .deb
-```
-
-Output: `linux/dist/agentnet-linux-<version>.tar.gz`, `linux/dist/agentnet_<version>_all.deb`, `SHA256SUMS-linux.txt`.
-
-Tests: `cd linux && python3 -m unittest tests.test_netstate tests.test_guard`
-
-### macOS
-
-On a Mac with Xcode Command Line Tools:
+**Linux:**
 
 ```bash
-bash macos/packaging/build.sh      # uses swiftc, hdiutil, codesign, ditto
+bash linux/packaging/build.sh     # needs bash, tar, gzip, sha256sum; dpkg-deb for the .deb
+cd linux && python3 -m unittest tests.test_netstate tests.test_guard
 ```
 
-Output: `macos/dist/AgentNet-<version>.dmg`, `AgentNet-<version>-macos.zip`, `SHA256SUMS-macos.txt`. The app is ad-hoc signed; there is no Apple Developer ID, so Gatekeeper may ask you to confirm the first start (right-click, Open).
+**macOS** (on a Mac with Xcode Command Line Tools):
 
-Tests: `cd macos && python3 -m unittest discover -s tests -p "test_*.py"`
+```bash
+bash macos/packaging/build.sh     # uses swiftc, hdiutil, codesign, ditto
+cd macos && python3 -m unittest discover -s tests -p "test_*.py"
+```
 
-Build outputs (`*.exe`, `build/`, `dist/`, `*.deb`, `*.dmg`) are not committed. Official binaries are attached to releases by the release workflow.
+The version comes only from the [`VERSION`](VERSION) file. Build outputs are not committed; official binaries are attached to releases.
 
 ## Contributing
 
-Issues and pull requests are welcome. Please do not include personal paths, IP addresses, server names or keys in issues or commits.
+Issues and pull requests are welcome. Before you open an issue, run `doctor` and include its output (remove your IP address and server names first). Do not include personal paths, IP addresses, server names or keys in issues or commits.
+
+- Bug reports and feature requests: use the issue templates.
+- Security problems: do not open a public issue. See [SECURITY.md](SECURITY.md).
+- Release process: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## License
 

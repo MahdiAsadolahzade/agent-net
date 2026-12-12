@@ -1,0 +1,22 @@
+﻿{
+  "proxy": "127.0.0.1:10808",
+  "httpTest": "https://www.google.com/generate_204",
+  "dnsTests": ["cloudcode-pa.googleapis.com", "api.anthropic.com", "api.openai.com", "github.com"],
+  "apps": {
+    "antigravity": {
+      "exe": "%LOCALAPPDATA%\\Programs\\Antigravity\\Antigravity.exe",
+      "processName": "Antigravity",
+      "args": ["--proxy-server={proxy}"]
+    },
+    "claude": {
+      "exe": "%LOCALAPPDATA%\\AnthropicClaude\\claude.exe",
+      "processName": "claude",
+      "args": ["--proxy-server={proxy}"]
+    },
+    "codex": {
+      "command": "codex",
+      "processName": "codex",
+      "args": []
+    }
+  }
+}

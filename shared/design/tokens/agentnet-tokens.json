@@ -1,0 +1,43 @@
+{
+  "name": "AgentNet",
+  "version": "1.1.0",
+  "statusPriority": ["BLOCKED", "ATTENTION", "PAUSED", "ON"],
+  "color": {
+    "dark": {
+      "bg": "#12141A", "surface": "#1A1D25", "surface-2": "#222631", "surface-3": "#2A2F3C",
+      "border": "#2E3340", "border-ctl": "#7C849A",
+      "text": "#E8EAF0", "muted": "#A2A9BA",
+      "accent": "#8E8CFF", "accent-hover": "#A4A2FF", "accent-press": "#7B79F0", "on-accent": "#10111C",
+      "ok": "#4CC38A", "ok-bg": "#15281F", "warn": "#F2B04A", "warn-bg": "#2C2312",
+      "bad": "#FF7A7A", "bad-bg": "#2D1A1D", "pause": "#A3A9B8", "pause-bg": "#23262E",
+      "focus": "#C9C8FF", "code-bg": "#0E1015", "menu-bg": "#22252E",
+      "block": "#FF6B6B", "block-solid": "#C92A2A", "on-block": "#FFFFFF", "info": "#8E8CFF", "info-bg": "#232344", "tip-bg": "#2A2F3C"
+    },
+    "light": {
+      "bg": "#F2F3F7", "surface": "#FFFFFF", "surface-2": "#F6F7FA", "surface-3": "#ECEEF4",
+      "border": "#D5D8E1", "border-ctl": "#7B8296",
+      "text": "#1B1E27", "muted": "#586072",
+      "accent": "#4F46C8", "accent-hover": "#4339B5", "accent-press": "#382FA0", "on-accent": "#FFFFFF",
+      "ok": "#1A7650", "ok-bg": "#E4F3EB", "warn": "#8F5B00", "warn-bg": "#FBF0DA",
+      "bad": "#B3261E", "bad-bg": "#FBE7E5", "pause": "#5A6275", "pause-bg": "#E8EAF0",
+      "focus": "#4F46C8", "code-bg": "#F6F7FA", "menu-bg": "#FFFFFF",
+      "block": "#B3261E", "block-solid": "#B3261E", "on-block": "#FFFFFF", "info": "#4F46C8", "info-bg": "#E9E7FA", "tip-bg": "#1B1E27"
+    }
+  },
+  "font": {
+    "ui": ["Segoe UI Variable Text", "Segoe UI", "Vazirmatn"],
+    "mono": ["Cascadia Mono", "Consolas"],
+    "scale": {
+      "caption": {"px": 12, "line": 16, "pt": 9},
+      "body": {"px": 14, "line": 20, "pt": 10.5},
+      "subtitle": {"px": 16, "line": 22, "pt": 12},
+      "title": {"px": 20, "line": 28, "pt": 15},
+      "display": {"px": 28, "line": 36, "pt": 21}
+    }
+  },
+  "space": {"s1": 4, "s2": 8, "s3": 12, "s4": 16, "s5": 20, "s6": 24, "s8": 32, "s10": 40},
+  "radius": {"ctl": 4, "card": 8, "window": 8, "pill": 999},
+  "border": {"width": 1},
+  "focus": {"width": 2, "offset": 2},
+  "size": {"row": 44, "control": 32, "titlebar": 32, "statusbar": 28, "dashboard": [1100, 720], "dashboardMin": [640, 560], "settings": [560, 420]}
+}

@@ -1,0 +1,34 @@
+{
+  "proxy": "127.0.0.1:10808",
+  "tunAdapter": "utun4",
+  "tunnelProcesses": ["sing-box"],
+  "countries": ["DE", "NL", "FI", "SE"],
+  "stateDir": "/Library/Application Support/AgentNet",
+  "guard": {
+    "strict": true,
+    "ipv6": true,
+    "watchdogGraceSeconds": 8
+  },
+  "apps": {
+    "antigravity": {
+      "exe": "/Applications/Antigravity.app/Contents/MacOS/Antigravity",
+      "processNames": ["antigravity*", "language_server*"],
+      "args": ["--proxy-server={proxy}"]
+    },
+    "claude": {
+      "exe": "/Applications/Claude.app/Contents/MacOS/Claude",
+      "processNames": ["claude"],
+      "args": ["--proxy-server={proxy}"]
+    },
+    "chrome": {
+      "exe": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "processNames": ["google chrome*"],
+      "args": ["--proxy-server={proxy}"]
+    },
+    "codex": {
+      "command": "codex",
+      "processNames": ["codex*"],
+      "args": []
+    }
+  }
+}

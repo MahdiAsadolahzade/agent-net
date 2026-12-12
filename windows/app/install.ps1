@@ -30,7 +30,8 @@ Write-Output 'STEP|2|Creating shortcuts'
 $wsh = New-Object -ComObject WScript.Shell
 if ($StartMenu -eq 1) {
     $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\AgentNet.lnk'
-    $sc = $wsh.CreateShortcut($lnk); $sc.TargetPath = (Join-Path $InstallDir 'AgentNet.exe'); $sc.WorkingDirectory = $InstallDir; $sc.Description = 'AgentNet 1.1.0'; $sc.Save()
+    $version = 'unknown'; $vf = Join-Path $agentProxy 'VERSION'; if (Test-Path $vf) { $version = (Get-Content $vf -Raw).Trim() }
+    $sc = $wsh.CreateShortcut($lnk); $sc.TargetPath = (Join-Path $InstallDir 'AgentNet.exe'); $sc.WorkingDirectory = $InstallDir; $sc.Description = "AgentNet $version"; $sc.Save()
 }
 $startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'AgentNet.lnk'
 if ($StartWithWindows -eq 1) {
@@ -55,7 +56,7 @@ if (-not (Test-Path $settingsFile)) {
         'guardIpv6=1', 'guardShecan=1', 'killSwitch=1', 'autoFixDns=1', 'logLevel=Info', 'theme=dark',
         'country=DE', 'country=NL', 'country=FI', 'country=SE'
     )
-    $defs = @{ 'Antigravity' = 'Antigravity,language_server'; 'Chrome' = 'chrome'; 'Claude' = 'claude'; 'Codex' = 'codex' }
+    $defs = @{ 'Antigravity' = 'Antigravity,language_server*'; 'Chrome' = 'chrome'; 'Claude' = 'claude'; 'Codex' = 'codex' }
     foreach ($name in @($Apps -split ';' | Where-Object { $_ })) {
         $procs = if ($defs.ContainsKey($name)) { $defs[$name] } else { $name }
         $lines += "app=$name|$procs|1|1"

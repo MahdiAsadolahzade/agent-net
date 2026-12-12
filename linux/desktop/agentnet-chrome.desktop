@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Google Chrome (AgentNet)
+Comment=Run Chrome through the AgentNet tunnel
+Exec=agentnet run chrome
+Icon=network-vpn
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=false

@@ -48,8 +48,9 @@ switch ($Command) {
         if (-not $App) { throw 'Usage: agent-proxy.ps1 run <app>. See: list' }
         $entry = $cfg.apps.$App
         if (-not $entry) { throw "Unknown app '$App'. See: list" }
-        $tunUp = Get-NetAdapter -Name 'singbox_tun' -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up'
-        if (-not $tunUp -or -not (Get-Process -Name 'sing-box' -ErrorAction SilentlyContinue)) { Write-Host "TUN (singbox_tun) or sing-box is DOWN. $App was NOT started." -ForegroundColor Red; exit 1 }
+        $tunName = if ($cfg.tunAdapter) { [string]$cfg.tunAdapter } else { 'singbox_tun' }
+        $tunUp = Get-NetAdapter -Name $tunName -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up'
+        if (-not $tunUp -or -not (Get-Process -Name 'sing-box' -ErrorAction SilentlyContinue)) { Write-Host "TUN ($tunName) or sing-box is DOWN. $App was NOT started." -ForegroundColor Red; exit 1 }
         if (-not (Test-ProxyUp)) { Write-Host "Proxy $proxy is DOWN. $App was NOT started." -ForegroundColor Red; exit 1 }
         if (Get-Process -Name $entry.processName -ErrorAction SilentlyContinue) {
             Write-Host "$App is already running. Close it fully, then run again (a second instance would ignore the proxy)." -ForegroundColor Yellow
@@ -61,7 +62,9 @@ switch ($Command) {
         $args2 = @($entry.args | ForEach-Object { $_.Replace('{proxy}', $url) })
         if ($entry.exe) {
             $exe = [Environment]::ExpandEnvironmentVariables($entry.exe)
-            if (-not (Test-Path $exe)) { throw "Executable not found: $exe" }
+            # A pattern such as app-*\claude.exe picks the newest matching install.
+            if ($exe -match '[*?]') { $exe = (Get-ChildItem -Path $exe -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName }
+            if (-not $exe -or -not (Test-Path $exe)) { throw "Executable not found: $($entry.exe)" }
             Start-Process -FilePath $exe -ArgumentList $args2
         } else {
             $cmd = Get-Command $entry.command -ErrorAction SilentlyContinue

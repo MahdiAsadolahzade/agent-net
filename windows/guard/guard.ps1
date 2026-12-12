@@ -29,9 +29,10 @@ $script:tunnelUp = $true
 $script:cacheDirty = $false
 
 # Executables that are known to exist at a fixed location (used before the app has ever been seen running).
+# Entries with * or ? are expanded at run time (Claude Desktop keeps the real binary in app-<version>\).
 $knownExe = @{
     'Antigravity' = @("$env:LOCALAPPDATA\Programs\Antigravity\Antigravity.exe")
-    'claude'      = @("$env:LOCALAPPDATA\AnthropicClaude\claude.exe")
+    'claude'      = @("$env:LOCALAPPDATA\AnthropicClaude\claude.exe", "$env:LOCALAPPDATA\AnthropicClaude\app-*\claude.exe")
     'chrome'      = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
 }
 
@@ -52,13 +53,13 @@ function Read-Settings {
                     if (-not $o.appsSeen) { $o.apps = @(); $o.appsSeen = $true }
                     $p = $v.Split('|')
                     if ($p.Count -ge 3 -and $p[2] -eq '1') {
-                        $o.apps += [pscustomobject]@{ name = $p[0]; procs = @($p[1].Split(',') | Where-Object { $_ }); udp = ($p.Count -ge 4 -and $p[3] -eq '1') }
+                        $o.apps += [pscustomobject]@{ name = $p[0]; procs = @($p[1].Split(',') | Where-Object { $_ } | ForEach-Object { Expand-ProcName $_ }); udp = ($p.Count -ge 4 -and $p[3] -eq '1') }
                     }
                 }
             }
         }
     }
-    if (-not $o.appsSeen) { $o.apps = @([pscustomobject]@{ name = 'Antigravity'; procs = @('Antigravity', 'language_server'); udp = $true }) }
+    if (-not $o.appsSeen) { $o.apps = @([pscustomobject]@{ name = 'Antigravity'; procs = @('Antigravity', 'language_server*'); udp = $true }) }
     return $o
 }
 
@@ -89,9 +90,15 @@ function Get-ExePaths([string[]]$procs) {
         $cands = @()
         if ($script:exeCache.ContainsKey($n)) { $cands += @($script:exeCache[$n]) }
         if ($knownExe.ContainsKey($n)) { $cands += $knownExe[$n] }
-        $cmd = Get-Command "$n.exe" -ErrorAction SilentlyContinue
-        if ($cmd -and $cmd.Source) { $cands += $cmd.Source }
-        foreach ($c in $cands) { if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { $paths += $c } }
+        if ($n -notmatch '[*?]') {
+            $cmd = Get-Command "$n.exe" -ErrorAction SilentlyContinue
+            if ($cmd -and $cmd.Source) { $cands += $cmd.Source }
+        }
+        foreach ($c in $cands) {
+            if (-not $c) { continue }
+            $expanded = if ($c -match '[*?]') { @(Get-ChildItem -Path $c -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) } else { @($c) }
+            foreach ($e in $expanded) { if (Test-Path -LiteralPath $e -PathType Leaf) { $paths += $e } }
+        }
     }
     Save-ExeCache
     return @($paths | Select-Object -Unique)
@@ -158,10 +165,17 @@ function Sync-FcRules($apps) {
 function Test-GroupLeak($procs, $exempt) {
     $ids = Get-GroupPids $procs
     if (-not $ids) { return @() }
-    $remotes = @(Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue |
-        Where-Object { $ids -contains $_.OwningProcess -and $_.RemoteAddress -notmatch '^(127\.|::1|0\.0\.0\.0)' } |
-        ForEach-Object { $_.RemoteAddress } | Select-Object -Unique)
+    $conns = @(Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue |
+        Where-Object { $ids -contains $_.OwningProcess -and $_.RemoteAddress -notmatch '^(127\.|::1|0\.0\.0\.0)' })
     $bad = @()
+    # A socket whose source address belongs to a physical adapter was bound to that NIC, whatever the route says.
+    $aliasByIp = Get-IpAliasMap
+    foreach ($c in $conns) {
+        if ($exempt -contains $c.RemoteAddress) { continue }
+        $la = [string]$c.LocalAddress
+        if ($la -notmatch '^(127\.|::1)' -and $aliasByIp.ContainsKey($la) -and $aliasByIp[$la] -ne $tun) { $bad += "local $la on $($aliasByIp[$la])" }
+    }
+    $remotes = @($conns | ForEach-Object { $_.RemoteAddress } | Select-Object -Unique)
     foreach ($ra in $remotes) {
         if ($exempt -contains $ra) { continue }
         $r = Find-NetRoute -RemoteIPAddress $ra -ErrorAction SilentlyContinue | Where-Object InterfaceAlias | Select-Object -First 1
@@ -225,8 +239,7 @@ function Invoke-Commands {
                     Write-Log 'CMD ipv6-off done'
                 }
                 '^shecan-stop$' {
-                    Stop-Service -Name 'shecandns' -Force -ErrorAction Stop
-                    Set-Service -Name 'shecandns' -StartupType Manual -ErrorAction Stop
+                    if (-not (Stop-ShecanRecorded)) { throw 'shecandns service not found' }
                     Write-Log 'CMD shecan-stop done'
                 }
                 '^dns-tunnel$' {
@@ -266,8 +279,8 @@ function Invoke-Enforce($cfg) {
         $c.ipv6 = @(); Save-Changes $c
     }
     if (-not $cfg.guardShecan -and $c.shecanStopped) {
-        try { Set-Service -Name 'shecandns' -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service -Name 'shecandns' -ErrorAction SilentlyContinue; Write-Log 'shecandns restarted (guard off)' } catch { }
-        $c.shecanStopped = $false; Save-Changes $c
+        Restore-Shecan
+        Write-Log 'shecandns restored to its previous state (guard off)'
     }
     if ($cfg.guardIpv6) {
         $up = Get-UpAdapters
@@ -279,13 +292,11 @@ function Invoke-Enforce($cfg) {
         }
     }
     if ($cfg.autoFixDns) {
-        $direct = @(Get-UpAdapters | ForEach-Object { Get-DnsClientServerAddress -InterfaceAlias $_ -AddressFamily IPv4 -ErrorAction SilentlyContinue } | ForEach-Object { $_.ServerAddresses } | Where-Object { $_ -and $_ -notmatch '^127\.' -and $_ -notlike '172.18.*' })
+        $direct = @(Get-UpAdapters | ForEach-Object { Get-DnsClientServerAddress -InterfaceAlias $_ -AddressFamily IPv4 -ErrorAction SilentlyContinue } | ForEach-Object { $_.ServerAddresses } | Where-Object { $_ -and $_ -notmatch '^127\.' -and $_ -notlike $tunDnsPrefix })
         if ($direct.Count -gt 0) { try { $d = Set-TunnelDns; Write-Log "AUTO-FIX dns -> $d" } catch { Write-Log "AUTO-FIX dns failed: $($_.Exception.Message)" } }
     }
     if ($cfg.guardShecan -and $sh -and $sh.Status -eq 'Running') {
-        Stop-Service -Name 'shecandns' -Force -ErrorAction SilentlyContinue
-        Set-Service -Name 'shecandns' -StartupType Manual -ErrorAction SilentlyContinue
-        $c = Get-Changes; $c.shecanStopped = $true; Save-Changes $c
+        Stop-ShecanRecorded | Out-Null
         Write-Log 'shecandns stopped (Manual)'
     }
 }
@@ -312,6 +323,18 @@ function Test-TunnelUp {
     return ($up -and $core)
 }
 
+# Asks windows to close (lets the app save), waits up to $graceSeconds, then force-stops whatever is left.
+function Stop-GroupGracefully([int[]]$ids, [int]$graceSeconds = 8) {
+    foreach ($p in @(Get-Process -Id $ids -ErrorAction SilentlyContinue)) {
+        try { if ($p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } } catch { }
+    }
+    $until = (Get-Date).AddSeconds($graceSeconds)
+    while ((Get-Date) -lt $until -and @(Get-Process -Id $ids -ErrorAction SilentlyContinue).Count -gt 0) { Start-Sleep -Milliseconds 500 }
+    $left = @(Get-Process -Id $ids -ErrorAction SilentlyContinue)
+    if ($left.Count -gt 0) { $left | Stop-Process -Force -ErrorAction SilentlyContinue; Write-Log "WATCHDOG force-stopped $($left.Count) process(es) after ${graceSeconds}s" }
+    else { Write-Log 'WATCHDOG closed protected processes gracefully' }
+}
+
 # Two failed checks in a row (about 2 s) make an outage. The fail-closed rules already block traffic at once;
 # this stops the running protected processes once per outage. Nothing is restarted automatically.
 function Invoke-Watchdog($cfg) {
@@ -329,7 +352,7 @@ function Invoke-Watchdog($cfg) {
     foreach ($app in $cfg.apps) {
         $ids = Get-GroupPids $app.procs
         if ($ids.Count -gt 0) {
-            Get-Process -Id $ids -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Stop-GroupGracefully $ids
             $stopped += $app.name
         }
     }

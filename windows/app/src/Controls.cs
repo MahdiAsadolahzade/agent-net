@@ -181,6 +181,28 @@ namespace AgentNet
             }
         }
 
+        // Three-choice dialog. Returns 0 for the primary button, 1 for the secondary button, 2 for cancel (also when closed).
+        public static int Choose(IWin32Window owner, string title, string message, string primary, string secondary, string cancel, Theme t)
+        {
+            using (var f = Base(title, t, 520, 260))
+            {
+                f.Controls.Add(Title(title, 18, t));
+                f.Controls.Add(new Label { Text = message, Location = new Point(18, 50), Size = new Size(484, 110), ForeColor = t.Muted });
+                Button cancelBtn = Btn(cancel, 18, 196, 96, t, false);
+                Button second = Btn(secondary, 180, 196, 160, t, false);
+                Button first = Btn(primary, 346, 196, 150, t, true);
+                cancelBtn.DialogResult = DialogResult.Cancel;
+                second.DialogResult = DialogResult.Yes;
+                first.DialogResult = DialogResult.OK;
+                f.Controls.Add(cancelBtn); f.Controls.Add(second); f.Controls.Add(first);
+                f.AcceptButton = first; f.CancelButton = cancelBtn;
+                DialogResult r = f.ShowDialog(owner);
+                if (r == DialogResult.OK) return 0;
+                if (r == DialogResult.Yes) return 1;
+                return 2;
+            }
+        }
+
         public static bool ConfirmUninstall(IWin32Window owner, Theme t)
         {
             using (var f = Base("Uninstall AgentNet", t, 520, 260))
@@ -188,7 +210,7 @@ namespace AgentNet
                 f.Controls.Add(Title("Uninstall AgentNet?", 18, t));
                 f.Controls.Add(Body("This restores your network settings (IPv6, DNS, Shecan and firewall rules), removes the guard task and shortcuts, and deletes AgentNet's settings and logs. Protected apps will use the network without a guard.", 50, t, 480));
                 Button cancel = Btn("Cancel", 300, 186, 96, t, false);
-                Button next = Btn("Continueâ€¦", 404, 186, 96, t, false);
+                Button next = Btn("Continue…", 404, 186, 96, t, false);
                 cancel.DialogResult = DialogResult.Cancel;
                 next.DialogResult = DialogResult.OK;
                 f.Controls.Add(cancel); f.Controls.Add(next);

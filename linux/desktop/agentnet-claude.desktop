@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Claude (AgentNet)
+Comment=Run Claude through the AgentNet tunnel
+Exec=agentnet run claude
+Icon=network-vpn
+Terminal=false
+Categories=Development;Network;
+StartupNotify=false

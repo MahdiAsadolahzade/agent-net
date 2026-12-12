@@ -42,6 +42,9 @@ function Test-Elevated {
     return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# Physical adapters that are up (the tunnel and Hyper-V/WSL virtual switches are not physical).
+function Get-UpAdapters { return @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and $_.Name -ne $tun -and $_.Name -notmatch 'vEthernet' } | ForEach-Object { $_.Name }) }
+
 function Get-Killed { if (Test-Path $killedFile) { return @(Get-Content $killedFile | Where-Object { $_ }) } return @() }
 function Set-Killed([string[]]$names) { Set-Content -Path $killedFile -Value @($names | Where-Object { $_ }) -Encoding utf8 }
 

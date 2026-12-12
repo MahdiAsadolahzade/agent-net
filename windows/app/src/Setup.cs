@@ -39,10 +39,28 @@ namespace AgentNet.Setup
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
             using (Process p = Process.Start(psi))
             {
-                p.StandardOutput.ReadToEnd();
+                string output = p.StandardOutput.ReadToEnd();
                 p.WaitForExit();
-                MessageBox.Show(p.ExitCode == 0 ? "AgentNet was removed." : "Uninstall failed (exit " + p.ExitCode + ").",
-                    "AgentNet uninstall", MessageBoxButtons.OK, p.ExitCode == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+                // The script lists anything it could not remove as "LEFT|<item>" lines.
+                var left = new System.Collections.Generic.List<string>();
+                foreach (string line in output.Split('\n'))
+                {
+                    if (line.StartsWith("LEFT|")) left.Add("- " + line.Substring(5).Trim());
+                }
+                if (p.ExitCode != 0)
+                {
+                    MessageBox.Show("Uninstall failed (exit " + p.ExitCode + ").", "AgentNet uninstall", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                else if (left.Count == 0)
+                {
+                    MessageBox.Show("AgentNet was removed. Network settings were restored and nothing is left behind.",
+                        "AgentNet uninstall", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    MessageBox.Show("AgentNet was removed, but these items could not be removed:\n\n" + string.Join("\n", left),
+                        "AgentNet uninstall", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
                 return p.ExitCode;
             }
         }

@@ -131,8 +131,6 @@ function Get-DirectIps($domains) {
     return $script:directCache.ips
 }
 
-function Get-UpAdapters { return @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and $_.Name -ne $tun -and $_.Name -notmatch 'vEthernet' } | ForEach-Object { $_.Name }) }
-
 # ---------- Fail-closed rules ----------
 # One Block rule per executable and enabled app, outbound, on physical adapters only. The TUN is not a physical
 # adapter, so the app keeps working while the tunnel is up. The rules are rebuilt only when the executable list changes.
@@ -301,15 +299,26 @@ function Invoke-Enforce($cfg) {
     }
 }
 
+# Consecutive suspicious checks per app. One route check can be wrong while the tunnel reconnects or routes change,
+# so an app is blocked only when the leak is seen on $ksConfirmChecks checks in a row (the check runs every 5 s).
+$script:leakStreak = @{}
+$ksConfirmChecks = 3
+
 function Invoke-KillSwitch($cfg) {
     $killed = @(Get-Killed)
     $exempt = Get-DirectIps $cfg.direct
     foreach ($app in $cfg.apps) {
         if ($killed -contains $app.name) { continue }
         $bad = Test-GroupLeak $app.procs $exempt
-        if ($bad.Count -gt 0 -and (Block-Group $app.name $app.procs)) {
+        if ($bad.Count -eq 0) { $script:leakStreak[$app.name] = 0; continue }
+        $streak = 1 + [int]$script:leakStreak[$app.name]
+        $script:leakStreak[$app.name] = $streak
+        if ($streak -eq 1) { Write-Log "KILL-SWITCH $($app.name) suspicious, confirming: $($bad -join '; ')" }
+        if ($streak -lt $ksConfirmChecks) { continue }
+        if (Block-Group $app.name $app.procs) {
             $killed += $app.name
             Set-Killed $killed
+            $script:leakStreak[$app.name] = 0
             Write-Log "KILL-SWITCH $($app.name) blocked: $($bad -join '; ')"
         }
     }
